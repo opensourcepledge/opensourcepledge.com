@@ -5,7 +5,6 @@
 import fs from 'fs';
 import path from 'path';
 import dayjs from 'dayjs';
-import fetch from 'node-fetch';
 import * as z from 'zod';
 
 export const memberReportSchema = z.object({
