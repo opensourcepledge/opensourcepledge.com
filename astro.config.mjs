@@ -1,4 +1,3 @@
-import sanity from '@sanity/astro';
 import { defineConfig } from "astro/config";
 
 // https://astro.build/config
@@ -11,11 +10,4 @@ export default defineConfig({
     'osspledge.pdf': '/open-source-pledge-one-pager.pdf',
   },
 
-  integrations: [
-    sanity({
-      projectId: '4jfayhvz',
-      dataset: 'production',
-      useCdn: false, // Because we're building statically
-    }),
-  ],
 });
