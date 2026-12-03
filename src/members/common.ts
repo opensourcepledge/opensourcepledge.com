@@ -8,9 +8,9 @@ import dayjs from 'dayjs';
 import * as z from 'zod';
 
 export const memberReportSchema = z.object({
-  url: z.string().url(),
+  url: z.url(),
   year: z.string(),
-  reportDate: z.string().date(),
+  reportDate: z.iso.date(),
   averageNumberOfDevs: z.number().nonnegative(),
   usdAmountPaid: z.number().nonnegative(),
 });
@@ -22,10 +22,10 @@ export const memberSchema = z.object({
   name: z.string(),
   description: z.string(),
   shortDescription: z.string(),
-  url: z.string().url(),
-  jobsUrl: z.string().url().optional(),
+  url: z.url(),
+  jobsUrl: z.url().optional(),
   blogProfileSlug: z.string().optional(),
-  joinDate: z.string().date(),
+  joinDate: z.iso.date(),
   annualReports: memberReportSchema.array().nonempty(),
 });
 
