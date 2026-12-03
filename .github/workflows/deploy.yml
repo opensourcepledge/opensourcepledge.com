@@ -9,7 +9,6 @@ permissions:
   contents: write
   pages: write
   id-token: write
-  issues: write
 
 jobs:
   build:
@@ -25,10 +24,6 @@ jobs:
         run: ./src/members/bin/updateHistory.ts
       - name: Commit data changes, if any
         run: bash ./bin/commit-data-changes
-      - name: Check all member data
-        run: ./src/members/bin/checkMembers.ts
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Make OpenGraph image
         run: ./src/members/bin/makeOpenGraphImage.ts
       - name: Build website files
