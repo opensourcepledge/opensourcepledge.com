@@ -12,10 +12,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
-      - name: Install pnpm
+      - name: Install dependencies
         uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1
-      - name: Run pnpm install
-        run: pnpm install
       - name: Run checks
         run: npx astro check
       - name: Make OpenGraph image

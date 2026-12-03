@@ -17,12 +17,8 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-      - name: Install pnpm
+      - name: Install dependencies
         uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1
-      - name: Run pnpm install
-        run: pnpm install
       - name: Cache job set
         run: ./src/jobs/bin/cacheJobSet.ts
       - name: Update history
@@ -36,7 +32,12 @@ jobs:
       - name: Make OpenGraph image
         run: ./src/members/bin/makeOpenGraphImage.ts
       - name: Build website files
-        uses: withastro/action@b7d53628f8b666036b0238aadb0b984a2a489f26
+        run: pnpm build
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: dist/
+          include-hidden-files: true
   deploy:
     needs: build
     runs-on: ubuntu-latest
