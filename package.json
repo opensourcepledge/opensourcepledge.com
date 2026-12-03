@@ -16,7 +16,6 @@
     "@portabletext/to-html": "^5.0.2",
     "@portabletext/toolkit": "^5.0.2",
     "@resvg/resvg-js": "^2.6.2",
-    "@sanity/astro": "^3.5.0",
     "@sanity/client": "^7.26.0",
     "@sanity/image-url": "^2.1.1",
     "astro": "7.1.1",
