@@ -1,0 +1,27 @@
+name: Refresh job listings
+
+on:
+  schedule:
+    - cron: '37 6 * * *'
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install dependencies
+        uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1
+      - name: Refresh job listings
+        run: ./src/jobs/bin/cacheJobSet.ts
+      - name: Publish changed listings
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! git diff --quiet -- data/jobSet.json; then
+            ./bin/commit-data-changes
+            gh workflow run deploy.yml --ref main
+          fi

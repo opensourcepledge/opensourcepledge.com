@@ -9,22 +9,17 @@
 import * as fs from 'fs';
 import { getJobSet } from '../index.ts';
 
-try {
-  const jobSet = await getJobSet();
-  const nCompanies = Object.keys(jobSet.companies).length;
-  let nTotalJobs = 0;
-  Object.keys(jobSet.companies).forEach((k) => {
-    nTotalJobs += jobSet.companies[k].length;
-  });
+const cachePath = 'data/jobSet.json';
+const previous = fs.existsSync(cachePath)
+  ? JSON.parse(fs.readFileSync(cachePath, 'utf8'))
+  : { companies: {} };
+const jobSet = await getJobSet(previous);
+const companies = Object.values(jobSet.companies);
+const nTotalJobs = companies.reduce((total, jobs) => total + jobs.length, 0);
 
-  console.log(`Got ${nTotalJobs} jobs for ${nCompanies} companies`);
-  if (nTotalJobs == 0) {
-    throw new Error('Got a total of 0 jobs. This seems funny. Aborting');
-  }
-
-  const jobSetString = JSON.stringify(jobSet);
-  fs.writeFileSync('data/jobSet.json', jobSetString);
-  console.log('Saved to cache');
-} catch (e) {
-  console.error(e);
+console.log(`Got ${nTotalJobs} jobs for ${companies.length} companies`);
+if (nTotalJobs === 0) {
+  throw new Error('Got a total of 0 jobs. Aborting cache update');
 }
+
+fs.writeFileSync(cachePath, JSON.stringify(jobSet));

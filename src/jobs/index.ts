@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Written by Vlad Miricioiu <vlad@vlad.website>
 
-import fetch from "node-fetch";
 import * as cheerio from 'cheerio';
 
 import { getMembers } from "../members/common.ts";
@@ -41,266 +40,184 @@ type WorkableJobsData = {
   }[];
 };
 
+async function fetchJobBoard(url: string, options?: RequestInit) {
+  const response = await fetch(url, { ...options, signal: AbortSignal.timeout(30_000) });
+  if (!response.ok) {
+    throw new Error(`HTTP ${response.status} from ${url}`);
+  }
+  return response;
+}
+
 async function getJobsForAshbyUrl(jobsUrl: string) {
-  const page = await (await fetch(jobsUrl)).text();
+  const page = await (await fetchJobBoard(jobsUrl)).text();
 
   const reAppData = /window.__appData = (.*);\n/;
   const matches = page.match(reAppData);
   if (!matches || matches.length < 2) {
-    console.warn(`Could not get appData from Ashby URL: ${jobsUrl}`);
-    return [];
+    throw new Error("Missing Ashby job board data");
   }
 
-  try {
-    const appData: AshbyAppData = JSON.parse(matches[1]);
-    const slug = appData.organization.hostedJobsPageSlug;
-    const jobPostings = appData.jobBoard.jobPostings;
-    return jobPostings.map((posting) => ({
-      title: posting.title,
-      url: `https://jobs.ashbyhq.com/${slug}/${posting.id}`,
-    }));
-  } catch(e) {
-    console.warn(`Could not get appData from Ashby URL: ${jobsUrl}`);
-    return [];
-  }
+  const appData: AshbyAppData = JSON.parse(matches[1]);
+  const slug = appData.organization.hostedJobsPageSlug;
+  const jobPostings = appData.jobBoard.jobPostings;
+  return jobPostings.map((posting) => ({
+    title: posting.title,
+    url: `https://jobs.ashbyhq.com/${slug}/${posting.id}`,
+  }));
 }
 
 async function getJobsForWorkableUrl(jobsUrl: string) {
   const reCompanyId = /apply.workable.com\/api\/v3\/accounts\/([a-zA-Z0-9-_]*)\/jobs/;
   const idMatches = jobsUrl.match(reCompanyId);
   if (!idMatches || idMatches.length < 2) {
-    console.warn(`Could not get company ID from Workable URL: ${jobsUrl}`);
-    return [];
+    throw new Error("Missing Workable company ID");
   }
   const companyId = idMatches[1];
-  let jobsData: WorkableJobsData;
-  try {
-    const res = await fetch(jobsUrl, {
-      method: 'POST',
-      body: '{"query":"","department":[],"location":[],"remote":[],"workplace":[],"worktype":[]}',
-    });
-    jobsData = (await res.json()) as WorkableJobsData;
-    return jobsData.results.map((posting) => ({
-      title: posting.title,
-      url: `https://apply.workable.com/${companyId}/j/${posting.shortcode}/`,
-    }));
-  } catch(e) {
-    console.warn(`Could not get job data from Workable URL: ${jobsUrl}`, e);
-    return [];
-  }
+  const res = await fetchJobBoard(jobsUrl, {
+    method: 'POST',
+    body: '{"query":"","department":[],"location":[],"remote":[],"workplace":[],"worktype":[]}',
+  });
+  const jobsData = (await res.json()) as WorkableJobsData;
+  return jobsData.results.map((posting) => ({
+    title: posting.title,
+    url: `https://apply.workable.com/${companyId}/j/${posting.shortcode}/`,
+  }));
 }
 
 async function getJobsForLeverUrl(jobsUrl: string) {
-  try {
-    const page = await (await fetch(jobsUrl)).text();
-    const $ = cheerio.load(page);
-    const $postings = $('.posting-title');
-    let jobs: Job[];
-    jobs = $postings.map(function() {
-      return {
-        title: $(this).find('h5').text(),
-        url: $(this).attr('href') || '',
-      }
-    }).toArray();
-    return jobs;
-  } catch(e) {
-    console.warn(`Could not get job data from Lever URL: ${jobsUrl}`, e);
-    return [];
-  }
+  const page = await (await fetchJobBoard(jobsUrl)).text();
+  const $ = cheerio.load(page);
+  const $postings = $('.posting-title');
+  return $postings.map(function() {
+    return {
+      title: $(this).find('h5').text(),
+      url: $(this).attr('href') || '',
+    }
+  }).toArray();
 }
 
 async function getJobsForGreenhouseListUrl(jobsUrl: string) {
-  try {
-    const page = await (await fetch(jobsUrl)).text();
-    const $ = cheerio.load(page);
-    const $postings = $('.opening a');
-    let jobs: Job[];
-    jobs = $postings.map(function() {
-      let url = $(this).attr('href') || '';
-      if (url.startsWith('/')) {
-        url = `https://boards.greenhouse.io${url}`;
-      }
-      return {
-        title: $(this).text(),
-        url: url,
-      }
-    }).toArray();
-    return jobs;
-  } catch(e) {
-    console.warn(`Could not get job data from Greenhouse list URL: ${jobsUrl}`, e);
-    return [];
-  }
+  const page = await (await fetchJobBoard(jobsUrl)).text();
+  const $ = cheerio.load(page);
+  const $postings = $('.opening a');
+  return $postings.map(function() {
+    let url = $(this).attr('href') || '';
+    if (url.startsWith('/')) {
+      url = `https://boards.greenhouse.io${url}`;
+    }
+    return {
+      title: $(this).text(),
+      url: url,
+    }
+  }).toArray();
 }
 
 async function getJobsForGreenhouseTabularUrl(jobsUrl: string) {
-  try {
-    const page = await (await fetch(jobsUrl)).text();
-    const $ = cheerio.load(page);
-    const $postings = $('.job-post a');
-    let jobs: Job[];
-    jobs = $postings.map(function() {
-      return {
-        title: $(this).children().first().text(),
-        url: $(this).attr('href') || '',
-      }
-    }).toArray();
-    return jobs;
-  } catch(e) {
-    console.warn(`Could not get job data from Greenhouse tabular URL: ${jobsUrl}`, e);
-    return [];
-  }
+  const page = await (await fetchJobBoard(jobsUrl)).text();
+  const $ = cheerio.load(page);
+  const $postings = $('.job-post a');
+  return $postings.map(function() {
+    return {
+      title: $(this).children().first().text(),
+      url: $(this).attr('href') || '',
+    }
+  }).toArray();
 }
 
 async function getJobsForHeroDevsUrl(jobsUrl: string) {
-  try {
-    const page = await (await fetch(jobsUrl)).text();
-    const $ = cheerio.load(page);
-    const $postings = $('a[href^="/job-posting/"]');
-    let jobs: Job[];
-    jobs = $postings.map(function() {
-      return {
-        title: $(this).children().first().text(),
-        url: 'https://www.herodevs.com' + $(this).attr('href'),
-      }
-    }).toArray();
-    return jobs;
-  } catch(e) {
-    console.warn(`Could not get job data from HeroDevs URL: ${jobsUrl}`, e);
-    return [];
-  }
+  const page = await (await fetchJobBoard(jobsUrl)).text();
+  const $ = cheerio.load(page);
+  const $postings = $('a[href^="/job-posting/"]');
+  return $postings.map(function() {
+    return {
+      title: $(this).children().first().text(),
+      url: 'https://www.herodevs.com' + $(this).attr('href'),
+    }
+  }).toArray();
 }
 
 async function getJobsForGitButlerUrl(jobsUrl: string) {
-  try {
-    const page = await (await fetch(jobsUrl)).text();
-    const $ = cheerio.load(page);
-    const $postings = $('.job-card');
-    let jobs: Job[];
-    jobs = $postings.map(function() {
-      return {
-        title: $(this).find('h3').text(),
-        url: 'https://jobs.gitbutler.com' + $(this).find('a').attr('href'),
-      }
-    }).toArray();
-    return jobs;
-  } catch(e) {
-    console.warn(`Could not get job data from GitButler URL: ${jobsUrl}`, e);
-    return [];
-  }
+  const page = await (await fetchJobBoard(jobsUrl)).text();
+  const $ = cheerio.load(page);
+  const $postings = $('.job-card');
+  return $postings.map(function() {
+    return {
+      title: $(this).find('h3').text(),
+      url: 'https://jobs.gitbutler.com' + $(this).find('a').attr('href'),
+    }
+  }).toArray();
 }
 
 async function getJobsForValTownUrl(jobsUrl: string) {
-  try {
-    const page = await (await fetch(jobsUrl)).text();
-    const $ = cheerio.load(page);
-    const $postings = $('a[href^="https://val-town.notion.site/"]');
-    let jobs: Job[];
-    jobs = $postings.map(function() {
-      return {
-        title: $(this).find('h3').text(),
-        url: '' + $(this).attr('href'),
-      }
-    }).toArray();
-    return jobs;
-  } catch(e) {
-    console.warn(`Could not get job data from Val Town URL: ${jobsUrl}`, e);
-    return [];
-  }
+  const page = await (await fetchJobBoard(jobsUrl)).text();
+  const $ = cheerio.load(page);
+  const $postings = $('a[href^="https://val-town.notion.site/"]');
+  return $postings.map(function() {
+    return {
+      title: $(this).find('h3').text(),
+      url: '' + $(this).attr('href'),
+    }
+  }).toArray();
 }
 
 async function getJobsForYcombinatorUrl(jobsUrl: string) {
-  try {
-    const page = await (await fetch(jobsUrl)).text();
-    const $ = cheerio.load(page);
-    const $postings = $('.ycdc-with-link-color a');
-    let jobs: Job[];
-    jobs = $postings.map(function() {
-      return {
-        title: $(this).text(),
-        url: 'https://www.ycombinator.com' + $(this).attr('href'),
-      }
-    }).toArray();
-    return jobs;
-  } catch(e) {
-    console.warn(`Could not get job data from YCombinator URL: ${jobsUrl}`, e);
-    return [];
-  }
+  const page = await (await fetchJobBoard(jobsUrl)).text();
+  const $ = cheerio.load(page);
+  const $postings = $('.ycdc-with-link-color a');
+  return $postings.map(function() {
+    return {
+      title: $(this).text(),
+      url: 'https://www.ycombinator.com' + $(this).attr('href'),
+    }
+  }).toArray();
 }
 
 async function getRailwayJobs(jobsUrl: string) {
-  try {
-    const page = await (await fetch(jobsUrl)).text();
-    const $ = cheerio.load(page);
-    const $postings = $('a[href^="/careers/"]');
-    let jobs: Job[];
-    jobs = $postings.map(function() {
-      return {
-        title: $(this).find('p:first-child').text(),
-        url: 'https://railway.com' + $(this).attr('href'),
-      }
-    }).toArray();
-    return jobs;
-  } catch(e) {
-    console.warn(`Could not get job data from Railway URL: ${jobsUrl}`, e);
-    return [];
-  }
+  const page = await (await fetchJobBoard(jobsUrl)).text();
+  const $ = cheerio.load(page);
+  const $postings = $('a[href^="/careers/"]');
+  return $postings.map(function() {
+    return {
+      title: $(this).find('p:first-child').text(),
+      url: 'https://railway.com' + $(this).attr('href'),
+    }
+  }).toArray();
 }
 
 async function getSerpApiJobs(jobsUrl: string) {
-  try {
-    const page = await (await fetch(jobsUrl)).text();
-    const $ = cheerio.load(page);
-    const $postings = $('a[href^="/careers/"]');
-    let jobs: Job[];
-    jobs = $postings.map(function() {
-      return {
-        title: $(this).find('h3').text(),
-        url: 'https://serpapi.com' + $(this).attr('href'),
-      }
-    }).toArray();
-    return jobs;
-  } catch(e) {
-    console.warn(`Could not get job data from SerpApi URL: ${jobsUrl}`, e);
-    return [];
-  }
+  const page = await (await fetchJobBoard(jobsUrl)).text();
+  const $ = cheerio.load(page);
+  const $postings = $('a[href^="/careers/"]');
+  return $postings.map(function() {
+    return {
+      title: $(this).find('h3').text(),
+      url: 'https://serpapi.com' + $(this).attr('href'),
+    }
+  }).toArray();
 }
 
 async function getPydanticJobs(jobsUrl: string) {
-  try {
-    const page = await (await fetch(jobsUrl)).text();
-    const $ = cheerio.load(page);
-    const $postings = $('#join-the-team + h2 + p + div > div');
-    let jobs: Job[];
-    jobs = $postings.map(function() {
-      return {
-        title: $(this).find('h3:first-child').text(),
-        url: 'https://pydantic.dev' + $(this).find('a').attr('href'),
-      }
-    }).toArray();
-    return jobs;
-  } catch(e) {
-    console.warn(`Could not get job data from Pydantic URL: ${jobsUrl}`, e);
-    return [];
-  }
+  const page = await (await fetchJobBoard(jobsUrl)).text();
+  const $ = cheerio.load(page);
+  const $postings = $('#join-the-team + h2 + p + div > div');
+  return $postings.map(function() {
+    return {
+      title: $(this).find('h3:first-child').text(),
+      url: 'https://pydantic.dev' + $(this).find('a').attr('href'),
+    }
+  }).toArray();
 }
 
 async function getSentryJobs(jobsUrl: string) {
-  try {
-    const page = await (await fetch(jobsUrl)).text();
-    const $ = cheerio.load(page);
-    const $postings = $('a[class^="_jobLink"]');
-    let jobs: Job[];
-    jobs = $postings.map(function() {
-      return {
-        title: $(this).find('span:first-child').text(),
-        url: 'https://sentry.io' + $(this).attr('href'),
-      }
-    }).toArray();
-    return jobs;
-  } catch(e) {
-    console.warn(`Could not get job data from Pydantic URL: ${jobsUrl}`, e);
-    return [];
-  }
+  const page = await (await fetchJobBoard(jobsUrl)).text();
+  const $ = cheerio.load(page);
+  const $postings = $('a[class^="_jobLink"]');
+  return $postings.map(function() {
+    return {
+      title: $(this).find('span:first-child').text(),
+      url: 'https://sentry.io' + $(this).attr('href'),
+    }
+  }).toArray();
 }
 
 async function getJobsForUrl(jobsUrl: string) {
@@ -325,21 +242,27 @@ async function getJobsForUrl(jobsUrl: string) {
       return getterFn(jobsUrl);
     }
   }
-  console.warn(`Do not know how to get jobs for URL: ${jobsUrl}`);
-  return [];
+  throw new Error(`Unsupported jobs URL: ${jobsUrl}`);
 }
 
-export async function getJobSet() {
-  let jobSet: JobSet = {
+export async function getJobSet(previous: JobSet) {
+  const jobSet: JobSet = {
     companies: {},
   };
   const members = getMembers();
   for (const member of members) {
     if (member.jobsUrl) {
       console.log(`Getting jobs for ${member.id} from ${member.jobsUrl}`);
-      const jobs = await getJobsForUrl(member.jobsUrl);
-      console.log(`Got ${jobs.length} jobs`, jobs);
-      jobSet.companies[member.id] = jobs;
+      try {
+        const jobs = await getJobsForUrl(member.jobsUrl);
+        jobSet.companies[member.id] = jobs;
+        console.log(`Got ${jobs.length} jobs`);
+      } catch (error) {
+        console.warn(`Could not refresh jobs for ${member.id} at ${member.jobsUrl}`, error);
+        if (Object.hasOwn(previous.companies, member.id)) {
+          jobSet.companies[member.id] = previous.companies[member.id];
+        }
+      }
     }
   }
   return jobSet;
