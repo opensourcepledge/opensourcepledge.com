@@ -24,7 +24,6 @@
     "chart.js": "^4.5.1",
     "cheerio": "^1.2.0",
     "dayjs": "^1.11.21",
-    "node-fetch": "^3.3.2",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
     "sanity": "^6.8.0",
